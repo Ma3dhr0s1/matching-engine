@@ -1,9 +1,9 @@
 #pragma once
 #include "order.hpp"
+#include <algorithm>
 #include <array>
-#include <cmath>
+#include <bit>
 #include <list>
-#include <numbers>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
@@ -36,39 +36,48 @@ struct TradeList {
 
 class OrderBook {
 public:
-    explicit OrderBook(Price max_price)
-        : max_price_(max_price),
-          layer_count_(
-              (std::bit_width(static_cast<std::uint64_t>(max_price_)) + 5) /
-              6) {
+    explicit OrderBook(const Price &max_price) : max_price_(max_price) {
 
         if (max_price < 0) {
             throw std::invalid_argument("max_price must be non-negative");
         }
 
-        for (auto &levels : price_levels_both_) {
-            levels.resize(max_price);
+        auto price_count = static_cast<std::uint64_t>(max_price_) + 1;
+        if (price_count > price_levels_both_.front().max_size()) {
+            throw std::out_of_range("max_price is too large");
         }
 
-        // Summary layer at back
+        for (auto &levels : price_levels_both_) {
+            levels.resize(price_count);
+        }
+
         for (auto &word_layers : word_layers_both_) {
-            word_layers.resize(layer_count_);
-            size_t layer_size{static_cast<size_t>(std::pow(64, layer_count_))};
-            for (auto [layer_num, layer] : std::views::enumerate(word_layers)) {
-                layer.resize(layer_size);
-                layer_size /= 64;
-            }
+            // Summary layer at back
+            auto slots = price_count;
+            do {
+                slots = slots / 64 + (slots % 64 != 0);
+                word_layers.emplace_back(slots);
+            } while (slots > 1);
         }
     };
 
-    std::optional<TradeList> submit(Side incoming_side, Price incoming_price,
-                                    Quantity incoming_quantity) {
+    OrderBook(const OrderBook &) = delete;
+    OrderBook &operator=(const OrderBook &) = delete;
+
+    std::optional<TradeList> submit(const Side &incoming_side,
+                                    const Price &incoming_price,
+                                    const Quantity &incoming_quantity) {
         auto incoming_order = Order{.id = next_order_id_,
                                     .side = incoming_side,
                                     .price = incoming_price,
                                     .quantity = incoming_quantity};
-        if (incoming_order.price < 0 || incoming_order.price >= max_price_ ||
+        if (incoming_order.price < 0 || incoming_order.price > max_price_ ||
             incoming_order.quantity <= 0) {
+            return std::nullopt;
+        }
+
+        if (incoming_order.side != Side::BUY &&
+            incoming_order.side != Side::SELL) {
             return std::nullopt;
         }
         ++next_order_id_;
@@ -107,24 +116,27 @@ public:
             incoming_order.quantity -= traded;
             resting_order.quantity -= traded;
             if (!resting_order.quantity) {
+
+                auto resting_side = resting_order.side;
+                auto resting_price = resting_order.price;
+
                 order_id_map_.erase(resting_order.id);
                 resting_price_level.pop_front();
-
-                // Pass the side's price level
-                if (resting_price_level.empty()) {
-                }
+                sync_price_occupancy(resting_side, resting_price);
             }
 
             ask = (this->*ask_funcs[std::to_underlying(incoming_order.side)])();
         }
 
         if (incoming_order.quantity > 0) {
-            auto &level =
+            auto &incoming_level =
                 price_levels_both_[std::to_underlying(incoming_order.side)]
                                   [incoming_order.price];
 
-            auto ref = level.insert(level.end(), incoming_order);
+            auto ref =
+                incoming_level.insert(incoming_level.end(), incoming_order);
 
+            sync_price_occupancy(incoming_order.side, incoming_order.price);
             order_id_map_[incoming_order.id] = ref;
         }
 
@@ -132,21 +144,36 @@ public:
                          .incoming_order_id = incoming_order.id};
     }
 
-    bool cancel(OrderId order_id) {
+    bool cancel(const OrderId &order_id) {
+
+        auto it = order_id_map_.find(order_id);
+        if (it == order_id_map_.end()) {
+            return false;
+        }
+        const auto &order_it = it->second;
+
+        auto &level = price_levels_both_[std::to_underlying(order_it->side)]
+                                        [order_it->price];
+        auto side = order_it->side;
+        auto price = order_it->price;
+        level.erase(order_it);
+        sync_price_occupancy(side, price);
+        order_id_map_.erase(order_id);
+        return true;
     }
 
     // Returns highest buy order price
-    std::optional<Price> best_bid() {
+    std::optional<Price> best_bid() const {
+        return best_price(Side::BUY);
     }
 
     // Returns lowest sell order price
-    std::optional<Price> best_ask() {
+    std::optional<Price> best_ask() const {
+        return best_price(Side::SELL);
     }
 
 private:
     Price max_price_{};
-    size_t layer_count_{};
-
     OrderId next_order_id_{1};
 
     // Buy is index 0, sell is index 1
@@ -156,7 +183,8 @@ private:
 
     std::array<std::vector<std::vector<uint64_t>>, 2> word_layers_both_{};
 
-    void set_price_either(Side side, Price price, bool inserted) {
+    // Called AFTER either order added / deleted
+    void sync_price_occupancy(const Side &side, const Price &price) {
 
         // Summary layer at back
         auto slot = price;
@@ -169,16 +197,13 @@ private:
 
             auto old_word = word;
 
-            if (inserted) {
+            const auto &level =
+                price_levels_both_[std::to_underlying(side)][price];
+
+            if (!level.empty()) {
                 word |= (1ull << bit_index);
-                if (old_word) {
-                    break;
-                }
             } else {
                 word &= ~(1ull << bit_index);
-                if (!old_word) {
-                    break;
-                }
             }
 
             if ((old_word == 0) == (word == 0)) {
@@ -186,6 +211,24 @@ private:
             }
             slot = index;
         }
+    }
+
+    std::optional<Price> best_price(Side side) const {
+        size_t word_index{};
+        for (const auto &layer :
+             std::views::reverse(word_layers_both_[std::to_underlying(side)])) {
+
+            auto word = layer[word_index];
+
+            if (word == 0) {
+                return std::nullopt;
+            }
+
+            auto set_bit = side == Side::BUY ? 63 - std::countl_zero(word)
+                                             : std::countr_zero(word);
+            word_index = word_index * 64 + set_bit;
+        }
+        return static_cast<Price>(word_index);
     }
 };
 } // namespace matching_engine
