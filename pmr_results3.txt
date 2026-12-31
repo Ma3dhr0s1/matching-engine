@@ -1,0 +1,70 @@
+list + hash map
+
+BM_BestPrice/Ask/max_price:4095_mean         5.48 ns         5.48 ns            7
+BM_BestPrice/Ask/max_price:4095_median       5.47 ns         5.47 ns            7
+BM_BestPrice/Ask/max_price:4095_stddev      0.048 ns        0.048 ns            7
+BM_BestPrice/Ask/max_price:4095_cv           0.87 %          0.87 %             7
+BM_BestPrice/Ask/max_price:4096_mean         5.93 ns         5.92 ns            7
+BM_BestPrice/Ask/max_price:4096_median       5.88 ns         5.88 ns            7
+BM_BestPrice/Ask/max_price:4096_stddev      0.129 ns        0.129 ns            7
+BM_BestPrice/Ask/max_price:4096_cv           2.18 %          2.18 %             7
+BM_RestBid/orders:10000_mean                 57.0 ns         56.8 ns            7 items_per_second=17.5934M/s
+BM_RestBid/orders:10000_median               56.9 ns         56.6 ns            7 items_per_second=17.6554M/s
+BM_RestBid/orders:10000_stddev              0.770 ns        0.670 ns            7 items_per_second=205.111k/s
+BM_RestBid/orders:10000_cv                   1.35 %          1.18 %             7 items_per_second=1.17%
+BM_BestPrice/Bid/max_price:4096_mean         6.46 ns         6.46 ns            7
+BM_BestPrice/Bid/max_price:4096_median       6.40 ns         6.40 ns            7
+BM_BestPrice/Bid/max_price:4096_stddev      0.169 ns        0.169 ns            7
+BM_BestPrice/Bid/max_price:4096_cv           2.62 %          2.62 %             7
+BM_Match/Sweep/fills:1_mean                  67.0 ns         67.0 ns            7 fills/s=14.9239M/s items_per_second=14.9239M/s
+BM_Match/Sweep/fills:1_median                66.4 ns         66.4 ns            7 fills/s=15.0521M/s items_per_second=15.0521M/s
+BM_Match/Sweep/fills:1_stddev                1.18 ns         1.22 ns            7 fills/s=265.65k/s items_per_second=265.65k/s
+BM_Match/Sweep/fills:1_cv                    1.77 %          1.83 %             7 fills/s=1.78% items_per_second=1.78%
+BM_BestPrice/Bid/max_price:63_mean           5.30 ns         5.30 ns            7
+BM_BestPrice/Bid/max_price:63_median         5.30 ns         5.29 ns            7
+BM_BestPrice/Bid/max_price:63_stddev        0.061 ns        0.059 ns            7
+BM_BestPrice/Bid/max_price:63_cv             1.14 %          1.12 %             7
+BM_CancelShuffled/orders:10000_mean           107 ns          107 ns            7 items_per_second=9.35587M/s
+BM_CancelShuffled/orders:10000_median         107 ns          107 ns            7 items_per_second=9.32117M/s
+BM_CancelShuffled/orders:10000_stddev        1.51 ns         1.51 ns            7 items_per_second=131.838k/s
+BM_CancelShuffled/orders:10000_cv            1.41 %          1.41 %             7 items_per_second=1.41%
+BM_Match/Sweep/fills:32_mean                 1772 ns         1772 ns            7 fills/s=18.0771M/s items_per_second=564.908k/s
+BM_Match/Sweep/fills:32_median               1752 ns         1752 ns            7 fills/s=18.2598M/s items_per_second=570.619k/s
+BM_Match/Sweep/fills:32_stddev               59.6 ns         59.6 ns            7 fills/s=572.908k/s items_per_second=17.9034k/s
+BM_Match/Sweep/fills:32_cv                   3.36 %          3.37 %             7 fills/s=3.17% items_per_second=3.17%
+BM_Match/OnePrice/fills:1_mean               67.3 ns         67.2 ns            7 fills/s=14.8822M/s items_per_second=14.8822M/s
+BM_Match/OnePrice/fills:1_median             66.3 ns         66.2 ns            7 fills/s=15.0954M/s items_per_second=15.0954M/s
+BM_Match/OnePrice/fills:1_stddev             1.73 ns         1.90 ns            7 fills/s=405.687k/s items_per_second=405.687k/s
+BM_Match/OnePrice/fills:1_cv                 2.57 %          2.83 %             7 fills/s=2.73% items_per_second=2.73%
+BM_RestBid/orders:1000_mean                  53.5 ns         53.5 ns            7 items_per_second=18.7049M/s
+BM_RestBid/orders:1000_median                53.4 ns         53.4 ns            7 items_per_second=18.728M/s
+BM_RestBid/orders:1000_stddev               0.533 ns        0.526 ns            7 items_per_second=183.668k/s
+BM_RestBid/orders:1000_cv                    1.00 %          0.98 %             7 items_per_second=0.98%
+BM_BestPrice/Bid/max_price:4095_mean         5.89 ns         5.89 ns            7
+BM_BestPrice/Bid/max_price:4095_median       5.91 ns         5.91 ns            7
+BM_BestPrice/Bid/max_price:4095_stddev      0.048 ns        0.046 ns            7
+BM_BestPrice/Bid/max_price:4095_cv           0.82 %          0.78 %             7
+BM_CancelShuffled/orders:1000_mean           76.2 ns         76.2 ns            7 items_per_second=13.1265M/s
+BM_CancelShuffled/orders:1000_median         76.4 ns         76.5 ns            7 items_per_second=13.0797M/s
+BM_CancelShuffled/orders:1000_stddev         1.24 ns         1.24 ns            7 items_per_second=214.994k/s
+BM_CancelShuffled/orders:1000_cv             1.63 %          1.63 %             7 items_per_second=1.64%
+BM_PartialFill_mean                          26.1 ns         26.1 ns            7 items_per_second=38.3788M/s
+BM_PartialFill_median                        25.9 ns         25.9 ns            7 items_per_second=38.6502M/s
+BM_PartialFill_stddev                       0.592 ns        0.591 ns            7 items_per_second=843.932k/s
+BM_PartialFill_cv                            2.27 %          2.27 %             7 items_per_second=2.20%
+BM_Match/OnePrice/fills:32_mean              1750 ns         1741 ns            7 fills/s=18.3807M/s items_per_second=574.397k/s
+BM_Match/OnePrice/fills:32_median            1747 ns         1739 ns            7 fills/s=18.3978M/s items_per_second=574.931k/s
+BM_Match/OnePrice/fills:32_stddev            22.2 ns         18.2 ns            7 fills/s=191.526k/s items_per_second=5.98518k/s
+BM_Match/OnePrice/fills:32_cv                1.27 %          1.05 %             7 fills/s=1.04% items_per_second=1.04%
+BM_BestPrice/Ask/max_price:63_mean           5.08 ns         5.08 ns            7
+BM_BestPrice/Ask/max_price:63_median         5.05 ns         5.05 ns            7
+BM_BestPrice/Ask/max_price:63_stddev        0.121 ns        0.121 ns            7
+BM_BestPrice/Ask/max_price:63_cv             2.39 %          2.39 %             7
+BM_Match/OnePrice/fills:8_mean                479 ns          479 ns            7 fills/s=16.7038M/s items_per_second=2.08798M/s
+BM_Match/OnePrice/fills:8_median              478 ns          478 ns            7 fills/s=16.7347M/s items_per_second=2.09184M/s
+BM_Match/OnePrice/fills:8_stddev             5.20 ns         5.26 ns            7 fills/s=180.524k/s items_per_second=22.5655k/s
+BM_Match/OnePrice/fills:8_cv                 1.09 %          1.10 %             7 fills/s=1.08% items_per_second=1.08%
+BM_Match/Sweep/fills:8_mean                   489 ns          488 ns            7 fills/s=16.4022M/s items_per_second=2.05028M/s
+BM_Match/Sweep/fills:8_median                 487 ns          486 ns            7 fills/s=16.4541M/s items_per_second=2.05676M/s
+BM_Match/Sweep/fills:8_stddev                7.39 ns         7.67 ns            7 fills/s=255.153k/s items_per_second=31.8942k/s
+BM_Match/Sweep/fills:8_cv                    1.51 %          1.57 %             7 fills/s=1.56% items_per_second=1.56%

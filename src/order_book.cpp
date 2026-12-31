@@ -19,6 +19,10 @@ OrderBook::OrderBook(const Price &max_price) : max_price_(max_price) {
 
     for (auto &levels : price_levels_both_) {
         levels.resize(price_count);
+        // levels.reserve(price_count);
+        // for (std::size_t i{}; i < price_count; ++i) {
+        //     levels.emplace_back(&pool_);
+        // }
     }
 
     order_id_map_.reserve(expected_resting_orders);

@@ -3,7 +3,9 @@ set -eu
 cd "$(dirname "$0")"
 
 cmake -S . -B build/bench -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_BENCHMARKS=ON -DBUILD_TESTING=OFF
+    -DBUILD_BENCHMARKS=ON -DBUILD_TESTING=OFF \
+    -DCMAKE_CXX_FLAGS="-march=native" \
+    -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
 cmake --build build/bench --target order_book_benchmarks --parallel 4
 
 exec ./build/bench/order_book_benchmarks \

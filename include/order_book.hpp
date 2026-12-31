@@ -2,6 +2,7 @@
 #include "order.hpp"
 #include <array>
 #include <list>
+#include <memory_resource>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -43,12 +44,16 @@ private:
     Price max_price_{};
     OrderId next_order_id_{1};
 
-    // Buy is index 0, sell is index 1
-    std::array<std::vector<std::list<Order>>, 2> price_levels_both_{};
+    std::pmr::unsynchronized_pool_resource pool_;
 
-    std::unordered_map<OrderId, std::list<Order>::iterator> order_id_map_;
+    using OrderList = std::list<Order>;
+    // Buy is index 0, sell is index 1
+    std::array<std::vector<OrderList>, 2> price_levels_both_{};
+
+    std::unordered_map<OrderId, OrderList::iterator> order_id_map_;
 
     std::array<std::vector<std::vector<uint64_t>>, 2> word_layers_both_{};
+
 
     // Called AFTER either order added / deleted
     void sync_price_occupancy(const Side &side, const Price &price);
