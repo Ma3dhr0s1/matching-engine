@@ -1,18 +1,25 @@
 cmake_minimum_required(VERSION 3.20)
 project(matching_engine LANGUAGES CXX)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(order_book src/order_book.cpp)
 target_include_directories(order_book PUBLIC include)
 target_compile_features(order_book PUBLIC cxx_std_23)
 
-add_executable(matching_engine src/main.cpp)
-target_link_libraries(matching_engine PRIVATE order_book)
+target_compile_options(order_book PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+    -Wconversion
+    -Wsign-conversion
+)
+
 
 include(CTest)
 if(BUILD_TESTING)
     find_package(GTest REQUIRED)
 
-    add_executable(order_book_tests src/order_book_test.cpp)
+    add_executable(order_book_tests tests/order_book_test.cpp)
     target_link_libraries(order_book_tests PRIVATE order_book GTest::gtest_main)
 
     include(GoogleTest)

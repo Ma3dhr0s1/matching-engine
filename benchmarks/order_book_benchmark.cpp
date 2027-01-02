@@ -3,6 +3,7 @@
 #include <benchmark/benchmark.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -49,7 +50,8 @@ void BM_RestBid(benchmark::State &state) {
     }
     state.SetItemsProcessed(state.iterations());
 }
-BENCHMARK(BM_RestBid)->ArgName("orders")->Arg(1000)->Arg(10000);
+BENCHMARK(BM_RestBid)
+    ->ArgName("orders")->RangeMultiplier(10)->Range(100, 1'000'000);
 
 void BM_CancelShuffled(benchmark::State &state) {
     const auto count = state.range(0);
@@ -81,7 +83,69 @@ void BM_CancelShuffled(benchmark::State &state) {
     }
     state.SetItemsProcessed(state.iterations());
 }
-BENCHMARK(BM_CancelShuffled)->ArgName("orders")->Arg(1000)->Arg(10000);
+BENCHMARK(BM_CancelShuffled)
+    ->ArgName("orders")->RangeMultiplier(10)->Range(100, 1'000'000);
+
+// One iteration is a cancel/replace pair. Keep the same number of bids at
+// each price, and choose a live slot uniformly with replacement.
+void BM_CancelAndReplace(benchmark::State &state) {
+    const auto count = static_cast<std::size_t>(state.range(0));
+    OrderBook book{4095};
+    std::vector<OrderId> ids(count);
+    const auto bid_price = [](std::size_t slot) -> Price {
+        return 2000 + static_cast<Price>(slot % 64);
+    };
+
+    for (std::size_t slot = 0; slot < count; ++slot) {
+        auto bid = book.submit(Side::BUY, bid_price(slot), 1);
+        if (!bid || !bid->trades.empty()) {
+            state.SkipWithError("Failed to seed the fixed-size book");
+            return;
+        }
+        ids[slot] = bid->incoming_order_id;
+    }
+
+    std::mt19937 rng{42};
+    std::uniform_int_distribution<std::size_t> pick_slot(0, count - 1);
+    std::array<std::size_t, 4096> slots;
+    while (state.KeepRunningBatch(slots.size())) {
+        // Keep RNG cost out of the measurement and vary the sequence each batch.
+        state.PauseTiming();
+        for (auto &slot : slots) {
+            slot = pick_slot(rng);
+        }
+        state.ResumeTiming();
+
+        for (auto slot : slots) {
+            if (!book.cancel(ids[slot])) {
+                state.SkipWithError("Failed to cancel a live bid");
+                return;
+            }
+            auto bid = book.submit(Side::BUY, bid_price(slot), 1);
+            if (!bid || !bid->trades.empty()) {
+                state.SkipWithError("Replacement bid did not rest");
+                return;
+            }
+            ids[slot] = bid->incoming_order_id;
+        }
+    }
+
+    // Timing has stopped. Every slot should still own one distinct live bid.
+    for (auto id : ids) {
+        if (!book.cancel(id)) {
+            state.SkipWithError("Missing or duplicate live ID after replacements");
+            return;
+        }
+    }
+    if (book.best_bid() || book.best_ask()) {
+        state.SkipWithError("Unexpected orders left after draining the book");
+        return;
+    }
+    state.counters["pairs/s"] = benchmark::Counter(
+        static_cast<double>(state.iterations()), benchmark::Counter::kIsRate);
+}
+BENCHMARK(BM_CancelAndReplace)
+    ->ArgName("orders")->RangeMultiplier(10)->Range(100, 1'000'000);
 
 // Each buy consumes exactly 'fills' one-unit asks. Compare the same number
 // of trade records with and without clearing a level on every fill.

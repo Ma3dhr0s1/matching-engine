@@ -1,28 +1,28 @@
 #include "order_book.hpp"
 #include "order.hpp"
+#include <algorithm>
+#include <bit>
+#include <cstddef>
 #include <ranges>
 #include <stdexcept>
 #include <utility>
 
 namespace matching_engine {
 
-OrderBook::OrderBook(const Price &max_price) : max_price_(max_price) {
+OrderBook::OrderBook(Price max_price) : max_price_(max_price) {
 
     if (max_price < 0) {
         throw std::invalid_argument("max_price must be non-negative");
     }
 
-    auto price_count = static_cast<std::uint64_t>(max_price_) + 1;
-    if (price_count > price_levels_both_.front().max_size()) {
+    if (std::cmp_greater_equal(max_price_,
+                               price_levels_both_.front().max_size())) {
         throw std::out_of_range("max_price is too large");
     }
+    auto price_count = static_cast<std::size_t>(max_price_) + 1;
 
     for (auto &levels : price_levels_both_) {
         levels.resize(price_count);
-        // levels.reserve(price_count);
-        // for (std::size_t i{}; i < price_count; ++i) {
-        //     levels.emplace_back(&pool_);
-        // }
     }
 
     order_id_map_.reserve(expected_resting_orders);
@@ -37,9 +37,9 @@ OrderBook::OrderBook(const Price &max_price) : max_price_(max_price) {
     }
 };
 
-std::optional<TradeList> OrderBook::submit(const Side &incoming_side,
-                                           const Price &incoming_price,
-                                           const Quantity &incoming_quantity) {
+std::optional<TradeList> OrderBook::submit(Side incoming_side,
+                                           Price incoming_price,
+                                           Quantity incoming_quantity) {
     auto incoming_order = Order{.id = next_order_id_,
                                 .side = incoming_side,
                                 .price = incoming_price,
@@ -56,17 +56,19 @@ std::optional<TradeList> OrderBook::submit(const Side &incoming_side,
 
     std::vector<Trade> trades;
 
-    std::array ask_funcs = {&OrderBook::best_ask, &OrderBook::best_bid};
+    auto opposite_side =
+        incoming_order.side == Side::BUY ? Side::SELL : Side::BUY;
 
-    auto ask = (this->*ask_funcs[std::to_underlying(incoming_order.side)])();
+    auto best_opposite_price = best_price(opposite_side);
 
-    while (
-        ask && incoming_order.quantity > 0 &&
-        ((incoming_order.side == Side::BUY && *ask <= incoming_order.price) ||
-         (incoming_order.side == Side::SELL && *ask >= incoming_order.price))) {
+    while (best_opposite_price && incoming_order.quantity > 0 &&
+           ((incoming_order.side == Side::BUY &&
+             *best_opposite_price <= incoming_order.price) ||
+            (incoming_order.side == Side::SELL &&
+             *best_opposite_price >= incoming_order.price))) {
 
         auto &resting_price_level =
-            price_levels_both_[!std::to_underlying(incoming_order.side)][*ask];
+            level_at(opposite_side, *best_opposite_price);
         auto &resting_order = resting_price_level.front();
 
         // These are the buy and sell orders that have matched
@@ -79,7 +81,7 @@ std::optional<TradeList> OrderBook::submit(const Side &incoming_side,
             std::min(incoming_order.quantity, resting_order.quantity);
         trades.push_back(Trade{.buy_order_id = buy_order.id,
                                .sell_order_id = sell_order.id,
-                               .price = *ask,
+                               .price = *best_opposite_price,
                                .quantity = traded});
         incoming_order.quantity -= traded;
         resting_order.quantity -= traded;
@@ -93,39 +95,42 @@ std::optional<TradeList> OrderBook::submit(const Side &incoming_side,
             sync_price_occupancy(resting_side, resting_price);
         }
 
-        ask = (this->*ask_funcs[std::to_underlying(incoming_order.side)])();
+        best_opposite_price = best_price(opposite_side);
     }
 
     if (incoming_order.quantity > 0) {
         auto &incoming_level =
-            price_levels_both_[std::to_underlying(incoming_order.side)]
-                              [incoming_order.price];
-
+            level_at(incoming_order.side, incoming_order.price);
         auto ref = incoming_level.insert(incoming_level.end(), incoming_order);
 
+        try {
+            order_id_map_[incoming_order.id] = ref;
+        } catch (...) {
+            incoming_level.pop_back();
+            throw;
+        }
+
         sync_price_occupancy(incoming_order.side, incoming_order.price);
-        order_id_map_[incoming_order.id] = ref;
     }
 
     return TradeList{.trades = std::move(trades),
                      .incoming_order_id = incoming_order.id};
 }
 
-bool OrderBook::cancel(const OrderId &order_id) {
+bool OrderBook::cancel(OrderId order_id) {
 
-    auto it = order_id_map_.find(order_id);
-    if (it == order_id_map_.end()) {
+    auto order_id_it = order_id_map_.find(order_id);
+    if (order_id_it == order_id_map_.end()) {
         return false;
     }
-    const auto &order_it = it->second;
+    const auto &order_it = order_id_it->second;
 
-    auto &level =
-        price_levels_both_[std::to_underlying(order_it->side)][order_it->price];
+    auto &level = level_at(order_it->side, order_it->price);
     auto side = order_it->side;
     auto price = order_it->price;
     level.erase(order_it);
     sync_price_occupancy(side, price);
-    order_id_map_.erase(order_id);
+    order_id_map_.erase(order_id_it);
     return true;
 }
 
@@ -137,27 +142,28 @@ std::optional<Price> OrderBook::best_ask() const {
     return best_price(Side::SELL);
 }
 
-void OrderBook::sync_price_occupancy(const Side &side, const Price &price) {
+void OrderBook::sync_price_occupancy(Side side, Price price) {
 
-    // Summary layer at back
-    auto slot = price;
-    for (auto [layer_num, layer] :
-         std::views::enumerate(word_layers_both_[std::to_underlying(side)])) {
+    auto slot = static_cast<std::size_t>(price);
+    // Structured such that summary layer is at the back
+    // Since sync_price_occupancy is always run after insertion or deletion,
+    // If the price level is empty, we must have just removed the last order at that price
+    // If the price level is non-empty, either empty -> non-empty or non-empty -> non-empty
+    auto inserting = !level_at(side, price).empty();
+    for (auto &layer : word_layers_both_[std::to_underlying(side)]) {
         auto index = slot / 64;
         auto bit_index = slot % 64;
 
         auto &word = layer[index];
 
         auto old_word = word;
-
-        const auto &level = price_levels_both_[std::to_underlying(side)][price];
-
-        if (!level.empty()) {
+        
+        if (inserting) {
             word |= (1ull << bit_index);
         } else {
             word &= ~(1ull << bit_index);
         }
-
+        
         if ((old_word == 0) == (word == 0)) {
             break;
         }
@@ -166,7 +172,7 @@ void OrderBook::sync_price_occupancy(const Side &side, const Price &price) {
 }
 
 std::optional<Price> OrderBook::best_price(Side side) const {
-    size_t word_index{};
+    std::size_t word_index{};
     for (const auto &layer :
          std::views::reverse(word_layers_both_[std::to_underlying(side)])) {
 
@@ -178,8 +184,14 @@ std::optional<Price> OrderBook::best_price(Side side) const {
 
         auto set_bit = side == Side::BUY ? 63 - std::countl_zero(word)
                                          : std::countr_zero(word);
-        word_index = word_index * 64 + set_bit;
+        word_index = word_index * 64 + static_cast<std::size_t>(set_bit);
     }
     return static_cast<Price>(word_index);
 }
+
+OrderBook::OrderList &OrderBook::level_at(Side side, Price price) {
+    return price_levels_both_[std::to_underlying(side)]
+                             [static_cast<std::size_t>(price)];
+}
+
 } // namespace matching_engine

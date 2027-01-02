@@ -1,3 +1,5 @@
+Results before trying out pmr
+
 BM_BestPrice/Bid/max_price:4096_mean         6.41 ns         6.40 ns            7
 BM_BestPrice/Bid/max_price:4096_median       6.40 ns         6.40 ns            7
 BM_BestPrice/Bid/max_price:4096_stddev      0.037 ns        0.034 ns            7
